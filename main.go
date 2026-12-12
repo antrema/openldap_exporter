@@ -200,6 +200,7 @@ const (
 
 	monitorOperation   = "monitorOperation"
 	monitorOpCompleted = "monitorOpCompleted"
+	monitorOpInitiated = "monitorOpInitiated"
 
 	monitorReplicationFilter = "contextCSN"
 	monitorReplication       = "monitorReplication"
@@ -236,6 +237,14 @@ var (
 			Subsystem: "openldap",
 			Name:      "monitor_operation",
 			Help:      help(opsBaseDN, objectClass(monitorOperation), monitorOpCompleted),
+		},
+		[]string{"dn"},
+	)
+	monitorOperationInitiatedGauge = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Subsystem: "openldap",
+			Name:      "monitor_operation_initiated",
+			Help:      help(opsBaseDN, objectClass(monitorOperation), monitorOpInitiated),
 		},
 		[]string{"dn"},
 	)
@@ -295,6 +304,14 @@ var (
 			metric:       monitorOperationGauge,
 			setData:      setValue,
 		},
+		{
+			baseDN:       opsBaseDN,
+			scope:        ldap.ScopeWholeSubtree,
+			searchFilter: objectClass(monitorOperation),
+			searchAttr:   monitorOpInitiated,
+			metric:       monitorOperationInitiatedGauge,
+			setData:      setValue,
+		},
 	}
 )
 
@@ -303,6 +320,7 @@ func init() {
 		monitoredObjectGauge,
 		monitorCounterObjectGauge,
 		monitorOperationGauge,
+		monitorOperationInitiatedGauge,
 		monitorReplicationGauge,
 		scrapeCounter,
 		bindCounter,
