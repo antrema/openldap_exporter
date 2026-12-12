@@ -1,4 +1,7 @@
-[![Build Status](https://travis-ci.org/tomcz/openldap_exporter.svg?branch=master)](https://travis-ci.org/tomcz/openldap_exporter)
+> [!IMPORTANT]
+> This repository is now archived.  
+> Thank you all for your excellent contributions.  
+> May it continue to live in all your wonderful forks.
 
 # OpenLDAP Prometheus Exporter
 
@@ -89,19 +92,22 @@ USAGE:
    openldap_exporter [global options] [arguments...]
 
 VERSION:
-   v2.0-7-gf81504e (f81504e)
+   v2.2.0
 
 GLOBAL OPTIONS:
-   --promAddr value    Bind address for Prometheus HTTP metrics server (default: ":9330") [$PROM_ADDR]
-   --metrPath value    Path on which to expose Prometheus metrics (default: "/metrics") [$METRICS_PATH]
-   --ldapNet value     Network of OpenLDAP server (default: "tcp") [$LDAP_NET]
-   --ldapAddr value    Address of OpenLDAP server (default: "localhost:389") [$LDAP_ADDR]
-   --ldapUser value    OpenLDAP bind username (optional) [$LDAP_USER]
-   --ldapPass value    OpenLDAP bind password (optional) [$LDAP_PASS]
-   --interval value    Scrape interval (default: 30s) [$INTERVAL]
-   --config YAML_FILE  Optional configuration from a YAML_FILE
-   --help, -h          show help (default: false)
-   --version, -v       print the version (default: false)
+   --promAddr value           Bind address for Prometheus HTTP metrics server (default: ":9330") [$PROM_ADDR]
+   --metrPath value           Path on which to expose Prometheus metrics (default: "/metrics") [$METRICS_PATH]
+   --ldapNet value            Network of OpenLDAP server (default: "tcp") [$LDAP_NET]
+   --ldapAddr value           Address and port of OpenLDAP server (default: "localhost:389") [$LDAP_ADDR]
+   --ldapUser value           OpenLDAP bind username (optional) [$LDAP_USER]
+   --ldapPass value           OpenLDAP bind password (optional) [$LDAP_PASS]
+   --interval value           Scrape interval (default: 30s) [$INTERVAL]
+   --webCfgFile FILE          Prometheus metrics web config FILE (optional) [$WEB_CFG_FILE]
+   --jsonLog                  Output logs in JSON format (default: false) [$JSON_LOG]
+   --replicationObject value  Object to watch replication upon
+   --config YAML_FILE         Optional configuration from a YAML_FILE
+   --help, -h                 show help (default: false)
+   --version, -v              print the version (default: false)
 ```
 
 Example:
@@ -118,7 +124,12 @@ ldapUser: "cn=monitoring,cn=Monitor"
 ldapPass: "sekret"
 ```
 
+NOTES:
+
+* `ldapNet` allows you to configure `tcp` or `unix` socket connections to your co-located OpenLDAP server.
+* `webCfgFile` can be used to provide authentication and TLS configuration for the [prometheus web exporter](https://github.com/prometheus/exporter-toolkit/tree/master/web).
+
 ## Build
 
-1. Install Go 1.13 from https://golang.org/
+1. Install Go 1.22 from https://golang.org/
 2. Build the binaries: `make build`
