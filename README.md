@@ -1,7 +1,7 @@
-> [!IMPORTANT]
-> This repository is now archived.  
-> Thank you all for your excellent contributions.  
-> May it continue to live in all your wonderful forks.
+> [!NOTE]
+> This is a fork of [tomcz/openldap_exporter](https://github.com/tomcz/openldap_exporter), which is archived.
+> It starts from v2.3.2 and adds StartTLS with a certificate check, TLS metrics, an `openldap_up` gauge
+> and the count of initiated operations.
 
 # OpenLDAP Prometheus Exporter
 
@@ -102,9 +102,12 @@ GLOBAL OPTIONS:
    --ldapUser value           OpenLDAP bind username (optional) [$LDAP_USER]
    --ldapPass value           OpenLDAP bind password (optional) [$LDAP_PASS]
    --interval value           Scrape interval (default: 30s) [$INTERVAL]
-   --webCfgFile FILE          Prometheus metrics web config FILE (optional) [$WEB_CFG_FILE]
    --jsonLog                  Output logs in JSON format (default: false) [$JSON_LOG]
-   --replicationObject value  Object to watch replication upon
+   --webCfgFile FILE          Prometheus metrics web config FILE (optional) [$WEB_CFG_FILE]
+   --replicationObject value  Object to watch replication upon  (accepts multiple inputs)
+   --ldapStartTLS             Use StartTLS and check the server certificate (default: false) [$LDAP_STARTTLS]
+   --ldapCACert FILE          CA certificates FILE (PEM) to check the server certificate (default: system CAs) [$LDAP_CA_CERT]
+   --ldapServerName value     Name to check in the server certificate (default: host of ldapAddr) [$LDAP_SERVER_NAME]
    --config YAML_FILE         Optional configuration from a YAML_FILE
    --help, -h                 show help (default: false)
    --version, -v              print the version (default: false)
@@ -128,8 +131,42 @@ NOTES:
 
 * `ldapNet` allows you to configure `tcp` or `unix` socket connections to your co-located OpenLDAP server.
 * `webCfgFile` can be used to provide authentication and TLS configuration for the [prometheus web exporter](https://github.com/prometheus/exporter-toolkit/tree/master/web).
+* `replicationObject` reads the `contextCSN` of this entry (for example the suffix `dc=example,dc=com`) and exports it as `openldap_monitor_replication{id,type}`. Compare `type="gt"` between servers to see the replication lag.
+
+## StartTLS
+
+Use StartTLS when the server needs TLS (for example `security tls=1`):
+
+```yaml
+---
+ldapAddr: "ldap1.example.com:389"
+ldapUser: "cn=monitor,dc=example,dc=com"
+ldapPass: "sekret"
+ldapStartTLS: true
+ldapCACert: "/etc/ldap/certs/ca.crt"
+ldapServerName: "ldap1.example.com"
+replicationObject:
+  - "dc=example,dc=com"
+```
+
+The exporter checks the certificate chain with `ldapCACert` and the name with `ldapServerName`. If the check fails, the scrape fails, but the expiry date of the certificate is still exported.
+
+## Extra metrics of this fork
+
+| Metric | Type | Meaning |
+|---|---|---|
+| `openldap_up` | gauge | 1 if the last scrape worked (dial, StartTLS, bind and queries), else 0 |
+| `openldap_starttls{result}` | counter | StartTLS attempts with the certificate check, `ok` or `fail` |
+| `openldap_tls_cert_not_after_seconds` | gauge | Expiry date of the server certificate, as a Unix time |
+| `openldap_monitor_operation_initiated{dn}` | gauge | Initiated operations per type (`monitorOpInitiated`) |
 
 ## Build
 
-1. Install Go 1.22 from https://golang.org/
-2. Build the binaries: `make build`
+1. Install Go 1.22 or later from https://golang.org/
+2. Build the binary: `make build`
+3. Build the release archives: `make dist` (the version comes from the git tag, or use `make dist VERSION=x.y.z`)
+
+## Tests
+
+* Unit tests: `go test ./...`
+* Integration tests, with slapd in Docker: `go test -tags integration ./...`
