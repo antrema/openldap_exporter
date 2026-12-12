@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	log "log/slog"
@@ -37,6 +39,9 @@ const (
 	webCfgFile        = "webCfgFile"
 	config            = "config"
 	replicationObject = "replicationObject"
+	ldapStartTLS      = "ldapStartTLS"
+	ldapCACert        = "ldapCACert"
+	ldapServerName    = "ldapServerName"
 )
 
 var showStop bool
@@ -98,6 +103,22 @@ func main() {
 			Name:  replicationObject,
 			Usage: "Object to watch replication upon",
 		}),
+		altsrc.NewBoolFlag(&cli.BoolFlag{
+			Name:    ldapStartTLS,
+			Value:   false,
+			Usage:   "Use StartTLS and check the server certificate",
+			EnvVars: []string{"LDAP_STARTTLS"},
+		}),
+		altsrc.NewStringFlag(&cli.StringFlag{
+			Name:    ldapCACert,
+			Usage:   "CA certificates `FILE` (PEM) to check the server certificate (default: system CAs)",
+			EnvVars: []string{"LDAP_CA_CERT"},
+		}),
+		altsrc.NewStringFlag(&cli.StringFlag{
+			Name:    ldapServerName,
+			Usage:   "Name to check in the server certificate (default: host of ldapAddr)",
+			EnvVars: []string{"LDAP_SERVER_NAME"},
+		}),
 		&cli.StringFlag{
 			Name:  config,
 			Usage: "Optional configuration from a `YAML_FILE`",
@@ -153,6 +174,17 @@ func runMain(c *cli.Context) error {
 		Pass: c.String(ldapPass),
 		Tick: c.Duration(interval),
 		Sync: c.StringSlice(replicationObject),
+	}
+	if c.Bool(ldapStartTLS) {
+		serverName := c.String(ldapServerName)
+		if serverName == "" {
+			serverName = serverNameFromAddr(scraper.Addr)
+		}
+		tlsConfig, err := newTLSConfig(c.String(ldapCACert), serverName, recordCert)
+		if err != nil {
+			return fmt.Errorf("tls config: %w", err)
+		}
+		scraper.TLSConfig = tlsConfig
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -272,6 +304,21 @@ var (
 		},
 		[]string{"result"},
 	)
+	starttlsCounter = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Subsystem: "openldap",
+			Name:      "starttls",
+			Help:      "successful vs unsuccessful ldap starttls attempts, with the certificate check",
+		},
+		[]string{"result"},
+	)
+	tlsCertNotAfterGauge = prometheus.NewGauge(
+		prometheus.GaugeOpts{
+			Subsystem: "openldap",
+			Name:      "tls_cert_not_after_seconds",
+			Help:      "expiry date of the ldap server certificate, as a unix time",
+		},
+	)
 	upGauge = prometheus.NewGauge(
 		prometheus.GaugeOpts{
 			Subsystem: "openldap",
@@ -332,6 +379,8 @@ func init() {
 		scrapeCounter,
 		bindCounter,
 		dialCounter,
+		starttlsCounter,
+		tlsCertNotAfterGauge,
 		upGauge,
 	)
 }
@@ -369,6 +418,13 @@ type Scraper struct {
 	LdapSync []string
 	log      *log.Logger
 	Sync     []string
+	// TLSConfig turns on StartTLS after the dial when it is not nil.
+	TLSConfig *tls.Config
+}
+
+// recordCert stores the expiry date of the server certificate.
+func recordCert(cert *x509.Certificate) {
+	tlsCertNotAfterGauge.Set(float64(cert.NotAfter.Unix()))
 }
 
 func (s *Scraper) Start(ctx context.Context) {
@@ -456,6 +512,15 @@ func (s *Scraper) scrapeOnce() bool {
 	}
 	dialCounter.WithLabelValues("ok").Inc()
 	defer conn.Close()
+
+	if s.TLSConfig != nil {
+		if err = conn.StartTLS(s.TLSConfig); err != nil {
+			s.log.Error("starttls failed", "err", err)
+			starttlsCounter.WithLabelValues("fail").Inc()
+			return false
+		}
+		starttlsCounter.WithLabelValues("ok").Inc()
+	}
 
 	if s.User != "" && s.Pass != "" {
 		err = conn.Bind(s.User, s.Pass)
