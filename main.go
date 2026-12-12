@@ -272,6 +272,13 @@ var (
 		},
 		[]string{"result"},
 	)
+	upGauge = prometheus.NewGauge(
+		prometheus.GaugeOpts{
+			Subsystem: "openldap",
+			Name:      "up",
+			Help:      "1 if the last scrape of the ldap server worked, else 0",
+		},
+	)
 	monitorReplicationGauge = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Subsystem: "openldap",
@@ -325,6 +332,7 @@ func init() {
 		scrapeCounter,
 		bindCounter,
 		dialCounter,
+		upGauge,
 	)
 }
 
@@ -431,11 +439,20 @@ func (s *Scraper) setReplicationValue(entries []*ldap.Entry, q *query) {
 }
 
 func (s *Scraper) scrape() {
+	if s.scrapeOnce() {
+		upGauge.Set(1)
+	} else {
+		upGauge.Set(0)
+	}
+}
+
+// scrapeOnce reads all the queries one time and reports if every step worked.
+func (s *Scraper) scrapeOnce() bool {
 	conn, err := ldap.Dial(s.Net, s.Addr)
 	if err != nil {
-		s.log.Error("dial failed")
+		s.log.Error("dial failed", "err", err)
 		dialCounter.WithLabelValues("fail").Inc()
-		return
+		return false
 	}
 	dialCounter.WithLabelValues("ok").Inc()
 	defer conn.Close()
@@ -445,7 +462,7 @@ func (s *Scraper) scrape() {
 		if err != nil {
 			s.log.Error("bind failed", "err", err)
 			bindCounter.WithLabelValues("fail").Inc()
-			return
+			return false
 		}
 		bindCounter.WithLabelValues("ok").Inc()
 	}
@@ -458,6 +475,7 @@ func (s *Scraper) scrape() {
 		}
 	}
 	scrapeCounter.WithLabelValues(scrapeRes).Inc()
+	return scrapeRes == "ok"
 }
 
 func scrapeQuery(conn *ldap.Conn, q *query) error {
