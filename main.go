@@ -207,6 +207,7 @@ const (
 
 type query struct {
 	baseDN       string
+	scope        int
 	searchFilter string
 	searchAttr   string
 	metric       *prometheus.GaugeVec
@@ -273,12 +274,14 @@ var (
 	queries = []*query{
 		{
 			baseDN:       baseDN,
+			scope:        ldap.ScopeWholeSubtree,
 			searchFilter: objectClass(monitoredObject),
 			searchAttr:   monitoredInfo,
 			metric:       monitoredObjectGauge,
 			setData:      setValue,
 		}, {
 			baseDN:       baseDN,
+			scope:        ldap.ScopeWholeSubtree,
 			searchFilter: objectClass(monitorCounterObject),
 			searchAttr:   monitorCounter,
 			metric:       monitorCounterObjectGauge,
@@ -286,13 +289,7 @@ var (
 		},
 		{
 			baseDN:       opsBaseDN,
-			searchFilter: objectClass(monitorOperation),
-			searchAttr:   monitorOpCompleted,
-			metric:       monitorOperationGauge,
-			setData:      setValue,
-		},
-		{
-			baseDN:       opsBaseDN,
+			scope:        ldap.ScopeWholeSubtree,
 			searchFilter: objectClass(monitorOperation),
 			searchAttr:   monitorOpCompleted,
 			metric:       monitorOperationGauge,
@@ -370,6 +367,7 @@ func (s *Scraper) addReplicationQueries() {
 		queries = append(queries,
 			&query{
 				baseDN:       q,
+				scope:        ldap.ScopeBaseObject,
 				searchFilter: objectClass("*"),
 				searchAttr:   monitorReplicationFilter,
 				metric:       monitorReplicationGauge,
@@ -446,7 +444,7 @@ func (s *Scraper) scrape() {
 
 func scrapeQuery(conn *ldap.Conn, q *query) error {
 	req := ldap.NewSearchRequest(
-		q.baseDN, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false,
+		q.baseDN, q.scope, ldap.NeverDerefAliases, 0, 0, false,
 		q.searchFilter, []string{q.searchAttr}, nil,
 	)
 	sr, err := conn.Search(req)
