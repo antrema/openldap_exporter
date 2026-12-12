@@ -15,12 +15,10 @@ import (
 	"syscall"
 	"time"
 
-	kitlog "github.com/go-kit/log"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/prometheus/exporter-toolkit/web"
 	"github.com/tomcz/gotools/errgroup"
-	"github.com/tomcz/gotools/maps"
 	"github.com/tomcz/gotools/quiet"
 	"github.com/urfave/cli/v2"
 	"github.com/urfave/cli/v2/altsrc"
@@ -595,7 +593,12 @@ func showVersion(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) Start() error {
 	s.logger.Info("starting http listener", "addr", s.server.Addr)
-	err := web.ListenAndServe(s.server, s.cfgPath, kitlog.LoggerFunc(s.adaptor))
+	flags := &web.FlagConfig{
+		WebListenAddresses: &[]string{s.server.Addr},
+		WebSystemdSocket:   new(bool),
+		WebConfigFile:      &s.cfgPath,
+	}
+	err := web.ListenAndServe(s.server, flags, s.logger)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
@@ -604,44 +607,4 @@ func (s *Server) Start() error {
 
 func (s *Server) Stop() {
 	quiet.CloseWithTimeout(s.server.Shutdown, 100*time.Millisecond)
-}
-
-func (s *Server) adaptor(kvs ...interface{}) error {
-	if len(kvs) == 0 {
-		return nil
-	}
-	if len(kvs)%2 != 0 {
-		kvs = append(kvs, nil)
-	}
-	fields := make(map[string]any)
-	for i := 0; i < len(kvs); i += 2 {
-		key := fmt.Sprint(kvs[i])
-		fields[key] = kvs[i+1]
-	}
-	var msg string
-	if val, ok := fields["msg"]; ok {
-		delete(fields, "msg")
-		msg = fmt.Sprint(val)
-	}
-	var level string
-	if val, ok := fields["level"]; ok {
-		delete(fields, "level")
-		level = fmt.Sprint(val)
-	}
-	var args []any
-	for _, e := range maps.SortedEntries(fields) {
-		args = append(args, e.Key, e.Val)
-	}
-	ll := s.logger.With(args...)
-	switch level {
-	case "error":
-		ll.Error(msg)
-	case "warn":
-		ll.Warn(msg)
-	case "debug":
-		ll.Debug(msg)
-	default:
-		ll.Info(msg)
-	}
-	return nil
 }

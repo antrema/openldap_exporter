@@ -54,7 +54,7 @@ func TestVerifyPeerNoCertificate(t *testing.T) {
 	}
 }
 
-// TestNewTLSConfigHandshake runs a real TLS handshake on a pipe, to check
+// TestNewTLSConfigHandshake runs a real TLS handshake on loopback TCP, to check
 // that VerifyConnection is called with InsecureSkipVerify set.
 func TestNewTLSConfigHandshake(t *testing.T) {
 	ca := newTestCA(t, "test CA")
@@ -75,7 +75,7 @@ func TestNewTLSConfigHandshake(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			clientConn, serverConn := net.Pipe()
+			clientConn, serverConn := tcpPair(t)
 			defer func() { _ = clientConn.Close() }()
 			go func() {
 				defer func() { _ = serverConn.Close() }()
@@ -146,4 +146,25 @@ func TestSetReplicationValue(t *testing.T) {
 	if got != float64(want) {
 		t.Fatalf("gt = %v, want %v", got, want)
 	}
+}
+
+// tcpPair returns two connected loopback TCP connections. Unlike net.Pipe,
+// they are buffered, so both sides of a TLS handshake can write at once.
+func tcpPair(t *testing.T) (net.Conn, net.Conn) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := ln.Accept()
+	if err != nil {
+		_ = client.Close()
+		t.Fatal(err)
+	}
+	return client, server
 }
