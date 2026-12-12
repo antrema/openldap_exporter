@@ -1,0 +1,11 @@
+dn: dc=example,dc=com
+objectClass: dcObject
+objectClass: organization
+o: Example
+dc: example
+
+dn: cn=monitor,dc=example,dc=com
+objectClass: simpleSecurityObject
+objectClass: organizationalRole
+cn: monitor
+userPassword: monitorpw
