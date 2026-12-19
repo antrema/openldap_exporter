@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/exporter-toolkit v0.21.0
-	github.com/tomcz/gotools v0.21.3
+	github.com/tomcz/gotools v0.21.4
 	github.com/urfave/cli/v2 v2.27.7
 	gopkg.in/ldap.v2 v2.5.1
 )
